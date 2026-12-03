@@ -41,9 +41,12 @@
     </header>
 
     <main>
-      <h1>concept: {{ title }}</h1>
-      <p>concept: <a href="/{{ uuid }}/">{{ concept_iri }}</a><br>
-        this version: <a href="/{{ version }}/{{ uuid }}/">{{ page_url }}</a></p>
+      <p>
+	  concept IRI: <a href="/{{ uuid }}/">{{ concept_iri }}</a><br>
+      this version: <a href="/{{ version }}/{{ uuid }}/">{{ page_url }}</a>
+	</p>
+    <h1>label: {{ title }}</h1>
+
       {{ html_main_content | safe }}
     </main>
 
