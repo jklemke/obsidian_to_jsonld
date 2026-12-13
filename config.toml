@@ -29,5 +29,8 @@ vault_dir   = 'C:\Users\joekl\Dropbox\Knowledge Mgt\Personal Knowledge Mgt\00 to
 concept_dir = 'C:\Users\joekl\Dropbox\Knowledge Mgt\Personal Knowledge Mgt\00 to 09 Metadata\09 Archive\Obsidian Markdown\The Big Picture\40 to 49 Career and Ambition\42 Products\42.01 Badinagean Nomenclature\concept notes'
 site_dir  = '../graszp.info'
 
+# Anki import file written by obsidian_to_anki.py (2026-12-13)
+anki_file = 'C:\Users\joekl\Dropbox\Knowledge Mgt\Personal Knowledge Mgt\90 to 99 Personal Projects\Myth of the Proven\Anki Import\Badinagean Nomenclature.txt'
+
 # Local review server (serve_localhost.py)
 port = 8899

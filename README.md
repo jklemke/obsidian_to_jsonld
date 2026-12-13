@@ -32,6 +32,9 @@ Each version is built into its own folder `<site_dir>/<version>/`. The build ref
 
 To start a new release, change `version` in `config.toml` and run the build and the index script.
 
+## Anki deck
+`python obsidian_to_anki.py` writes `anki_file` (config.toml): one card per concept (term → first ~300 characters of its Definition, as in the meta description) and one "Explicate …" card per concept with a # Narrower list, in index order, tagged `badinage::<suspension>`. The concept-key is each card's GUID, so after editing the vault, run it again and import with *Existing notes: Update*: cards change in place and keep their review history. Cards for deleted concepts stay in Anki until deleted there.
+
 ## The index page
 The hand-crafted index lives in `templates/index.html` (Jinja2). Edit the section structure there, never in the site folder.
 - Concept links in the template are relative (`href="<key>/"`), so they resolve inside whichever version folder the page is published to.
