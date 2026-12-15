@@ -12,6 +12,8 @@ Vault side (the concept notes, published sections only):
     name, so these are dropped too.
   - Definitions that open with a pronoun ("It", "This", "We" …): the first ~300
     characters become the page's meta description and must stand alone.
+  - Work backlog: every line tagged #Rewrite, #Edit, #Cite, #Index or #Thesis, by
+    tag, and every untagged item under # Work in Progress (2026-12-15).
 Site side (<site_dir>/<version>/, the site-level pages and the IRI pages):
   - every href and src that points inside graszp.info must exist in the local build;
     /latest/<x> is checked as /<version>/<x>, as the Amplify rule redirects it
@@ -35,7 +37,9 @@ from vc_config import BASE_DIR, CONCEPT_DIR, DOMAIN, SITE_DIR, VERSION, OUTPUT_D
 
 REPORT = BASE_DIR / "link_check_report.txt"
 WIKI = re.compile(r"(?<!!)\[\[([^\]]+)\]\]")
-PRONOUN = re.compile(r"^(it|its|this|that|these|those|they|their|we|our|he|his|she|her|here|there)\b", re.I)
+PRONOUN = re.compile(r"^(it|its|this|that|these|those|they|their|we|our|he|his|she|her)\b", re.I)
+TASK_TAGS = ("Rewrite", "Edit", "Cite", "Index", "Thesis")
+TASK_TAG = re.compile(r"(?<![\w`])#(" + "|".join(TASK_TAGS) + r")\b", re.I)
 HOST = urlparse(DOMAIN).netloc
 
 
@@ -64,6 +68,28 @@ def check_vault():
             if PRONOUN.match(first):
                 pronouns.append(f"{n.stem}: {first[:90]}")
     return unresolved, heading_links, pronouns
+
+
+def check_backlog():
+    """Tagged task lines anywhere in a concept note, and untagged # Work in Progress items."""
+    notes, _ = sync_hierarchy.load(CONCEPT_DIR)
+    tagged, untagged = defaultdict(list), []
+    for n in sorted(notes.values(), key=lambda n: n.stem.lower()):
+        heading = None
+        for raw in n.text.splitlines():
+            line = raw.strip()
+            if line.startswith("# "):
+                heading = line[2:].strip()
+                continue
+            text = re.sub(r"`[^`]*`", "", line)
+            tags = {t.capitalize() for t in TASK_TAG.findall(text)}
+            item = re.sub(r"^[-*+]\s*(\[.\]\s*)?", "", line)[:140]
+            if tags:
+                for t in tags:
+                    tagged[t].append(f"{n.stem}: {item}")
+            elif heading and heading.lower() == "work in progress" and re.match(r"^[-*+]\s", line):
+                untagged.append(f"{n.stem}: {item}")
+    return tagged, untagged
 
 
 # --- site side --------------------------------------------------------------
@@ -177,6 +203,7 @@ def main():
 
     unresolved, heading_links, pronouns = check_vault()
     n_pages, broken, bad_fragment, external = check_site()
+    tagged, untagged = check_backlog()
 
     out = [f"# Link check, version {VERSION}", f"{n_pages} pages in {SITE_DIR}"]
     targets = defaultdict(int)
@@ -187,6 +214,13 @@ def main():
     section(out, "Vault: [[links]] that match no concept (published as plain text)", unresolved)
     section(out, "Vault: [[note#heading]] links (published as plain text)", heading_links)
     section(out, "Vault: Definitions that open with a pronoun (meta description)", pronouns)
+    out.append("\n# Work backlog (concept notes)")
+    out.append(", ".join(f"#{t} {len(tagged.get(t, []))}" for t in TASK_TAGS)
+               + f", untagged Work in Progress items {len(untagged)}")
+    for t in TASK_TAGS:
+        section(out, f"Backlog: #{t}", tagged.get(t, []))
+    section(out, "Backlog: untagged items under # Work in Progress", untagged)
+    out.append("\n# Site")
     section(out, "Site: internal links with no file in the local build", sorted(set(broken)))
     section(out, "Site: internal links whose #fragment matches no id", sorted(set(bad_fragment)))
 
@@ -206,6 +240,8 @@ def main():
     print(f"✅ {n_pages} pages checked -> {REPORT.name}")
     print(f"   vault: {len(unresolved)} unresolved [[links]] to {len(targets)} targets, {len(heading_links)} heading links, "
           f"{len(pronouns)} pronoun openings")
+    print("   backlog: " + ", ".join(f"#{t} {len(tagged.get(t, []))}" for t in TASK_TAGS)
+          + f", untagged WIP {len(untagged)}")
     print(f"   site: {len(set(broken))} broken internal links, {len(set(bad_fragment))} bad fragments, "
           f"{len(external)} external URLs" + (f", {len(failed)} failed" if args.external else ""))
 
