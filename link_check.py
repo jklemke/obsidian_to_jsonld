@@ -27,7 +27,8 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urljoin, urlparse, unquote
+from urllib.parse import urljoin, urlparse, unquote, quote, urlsplit, urlunsplit
+from http.client import HTTPException
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
@@ -174,15 +175,24 @@ def check_site():
     return len(pages), broken, bad_fragment, external
 
 
+def encoded(url):
+    """Percent-encode spaces and other unsafe characters in the path and query, as a browser does."""
+    s = urlsplit(url)
+    return urlunsplit((s.scheme, s.netloc, quote(s.path, safe="/%:@!$&'()*+,;=~"),
+                       quote(s.query, safe="/%:@!$&'()*+,;=?~"), ""))
+
+
 def fetch(url):
     headers = {"User-Agent": "Mozilla/5.0 (link check for graszp.info)"}
     try:
-        with urlopen(Request(url, headers=headers), timeout=20) as r:
+        with urlopen(Request(encoded(url), headers=headers), timeout=20) as r:
             return url, r.status, ""
     except HTTPError as e:
         return url, e.code, str(e.reason)
-    except (URLError, TimeoutError, OSError) as e:
-        return url, None, str(getattr(e, "reason", e))
+    except (URLError, TimeoutError, OSError, ValueError, HTTPException) as e:
+        # ValueError and HTTPException cover malformed URLs (InvalidURL, bad hosts):
+        # report them as failures instead of stopping the whole run
+        return url, None, f"{type(e).__name__}: {getattr(e, 'reason', e)}"
 
 
 # --- report -----------------------------------------------------------------
