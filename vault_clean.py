@@ -17,6 +17,10 @@ Which LINES are dropped inside a published section:
     notes as writing prompts until they are replaced with real content
   - markdown separator lines (---, ***, ___): the homemade converter would
     print them literally, and the headings already separate the sections
+
+What is CHANGED in the lines that remain (2026-12-16):
+  - the double hyphen  --  that JWK types as a dash becomes an em dash (—),
+    except inside `code` and URLs; the vault keeps  --
 """
 import re
 
@@ -47,6 +51,22 @@ TASK = re.compile(r"^\s*[-*+]\s+\[[ xX]\]")
 RULE = re.compile(r"^\s*([-*_])(\s*\1){2,}\s*$")
 INLINE_COMMENT = re.compile(r"%%.*?%%")
 
+# --- Dashes (2026-12-16): -- in the vault, an em dash on the site ---
+# Exactly two hyphens; ---, `code` and URLs (markdown or bare) are left alone.
+DOUBLE_HYPHEN = re.compile(r"(?<!-)--(?!-)")
+PROTECTED = re.compile(r"`[^`]*`|\]\([^)\s]*\)|https?://\S+")
+
+
+def em_dashes(line):
+    """Turn each -- into an em dash, outside code spans and URLs."""
+    out, pos = [], 0
+    for m in PROTECTED.finditer(line):
+        out.append(DOUBLE_HYPHEN.sub("\u2014", line[pos:m.start()]))
+        out.append(m.group(0))
+        pos = m.end()
+    out.append(DOUBLE_HYPHEN.sub("\u2014", line[pos:]))
+    return "".join(out)
+
 
 def clean_lines(lines):
     """Return the publishable lines, in order. Blank lines are kept (callers
@@ -66,7 +86,7 @@ def clean_lines(lines):
             continue
         if not line.strip() and out and not out[-1].strip():
             continue                          # collapse runs of blank lines
-        out.append(line.rstrip())
+        out.append(em_dashes(line.rstrip()))
     return out
 
 

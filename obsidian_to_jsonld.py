@@ -8,7 +8,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader
 from html.parser import HTMLParser
 from html import escape as html_escape
-from vault_clean import publishable_sections, placeholder_count, review, skos_text
+from vault_clean import publishable_sections, placeholder_count, review, skos_text, em_dashes
 
 # --- CONFIGURATION (all values come from config.toml via vc_config.py) ---
 from vc_config import (
@@ -125,7 +125,7 @@ def resolve_embed(note, ref):
         else:
             continue
         text = re.sub(r"^(?:[-*+]\s+|>\s*)", "", text).strip()
-        return text or None
+        return em_dashes(text) or None  # embedded quotes skip clean_lines (2026-12-16)
     return None
 
 # --- HELPER: Centralized Link Processing ---
