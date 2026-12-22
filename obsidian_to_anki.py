@@ -1,18 +1,28 @@
-"""Write an Anki import file for the Badinagean Nomenclature (95.01.01 S-008, 2026-12-13).
+"""Write an Anki import file for the Badinagean Nomenclature.
+
+First version 2026-12-13 (95.01.01 S-008); front labels and full definitions
+2026-12-21 (94.09.02 S-003).
 
 The concept notes are the source; the deck is generated, never edited by hand.
 
     python obsidian_to_anki.py              write the deck to anki_file (config.toml)
     python obsidian_to_anki.py --out X.txt  write it somewhere else
+    python obsidian_to_anki.py --limit 300  shorten definitions to about 300 characters
 
 Cards, in index order (templates/index.html), so Anki shows new cards suspension by suspension:
-  - Explicate cards: one for every concept with a # Narrower list.
-        front "Explicate <name>", back: its narrower concepts in order
-  - Concept cards: one for every concept with a # Definition.
-        front: the term (and its suspension, small); back: the first ~300 characters
-        of the Definition, the same text as the page's meta description, plus a link
+  - Explicate cards: one for every concept with a # Definition.
+        front "Explicate <name>" (and its suspension, small)
+        back: the SKOS Definition in full, plus a link
+  - List cards: one for every concept with a # Narrower list.
+        front "List the ..."; back: its SKOS Narrower concepts, in order, plus a link
+        A triad gets none: its name already gives the answer (recept-aspect-object)
 
-Each card's GUID is the note's concept-key (with "-explicate" for explicate cards).
+"the" is used for a suspension ("Explicate the Unsayables"), for a concept whose
+Definition itself opens with a/an/the ("A sentence is ..."), and for the names in
+TAKES_THE. Everything else stands bare ("Explicate time"). To change one label,
+add the concept to TAKES_THE or NO_ARTICLE.
+
+Each card's GUID is the note's concept-key (with "-list" for list cards).
 Re-import after editing the vault, with "Existing notes: Update": cards change in
 place and keep their review history. A concept that is deleted from the vault
 leaves its card in Anki; the script lists nothing about that, so delete it there.
@@ -27,10 +37,26 @@ from html import escape
 from pathlib import Path
 
 import sync_hierarchy
-from obsidian_to_jsonld import parse_sections, plain_text
+from obsidian_to_jsonld import jsonld_embed, parse_sections
+from vault_clean import MD_LINK, skos_text
 from vc_config import BASE_DIR, CONFIG_FILE, CONCEPT_DIR, DOMAIN, ROOT_CONCEPT_KEY, TEMPLATE_DIR
 
 DECK = "Badinagean Nomenclature"
+MAGISTERIA = "The Magisteria"   # its members' lists are "categories": "List the WORLD categories"
+# Concepts that need "the" although their Definition does not open with an article
+TAKES_THE = {
+    "badinagean nomenclature", "deistic gambit", "ego gap", "ego toss", "ego trope",
+    "first person", "second person", "third person", "protocol sentence",
+    "shepherd's crook", "socratic miscarriage", "token illusion",
+}
+# Concepts that stay bare although their Definition opens with an article
+NO_ARTICLE = {"civilization"}
+# Suspensions whose heading is not a plural, so "List the Grammar" would read oddly
+LIST_AS = {
+    "The Labyrinth of Reasons": "the concepts of the Labyrinth of Reasons",
+    "The Grammar": "the concepts of the Grammar",
+    "The Semantics": "the concepts of the Semantics",
+}
 SECTION_RE = re.compile(r'section\("([A-Za-z0-9_-]{24})",\s*"([^"]+)"')
 
 
@@ -54,9 +80,53 @@ def field(text):
     return escape(re.sub(r"\s+", " ", text).strip(), quote=False)
 
 
+def quoted(text):
+    """A field as Anki reads it: always in quotes, so one that starts with " is safe."""
+    return '"' + text.replace('"', '""') + '"'
+
+
+def definition_text(lines, limit=0):
+    """The # Definition as plain text, one line per paragraph or list item. Embedded
+    quotations are included, as on the site; a [label](url) keeps only its label."""
+    text = skos_text([MD_LINK.sub(r"\1", l) for l in lines or []], embed=jsonld_embed) or ""
+    if limit and len(text) > limit:
+        text = text[:limit].rsplit(None, 1)[0] + " …"
+    return text
+
+
+def explicate_label(stem, display, definition):
+    """What follows "Explicate": a suspension's heading, or the concept's name."""
+    if display:
+        return re.sub(r"^The\s+", "the ", display)
+    if stem.lower() in NO_ARTICLE:
+        return stem
+    article = re.match(rf"(?:an?|the)\s+{re.escape(stem)}\b", definition, flags=re.I)
+    return f"the {stem}" if article or stem.lower() in TAKES_THE else stem
+
+
+def list_label(stem, display, is_root, is_magisterium):
+    """What follows "List"."""
+    if is_root:
+        return f"the suspensions of the {stem}"
+    if display in LIST_AS:
+        return LIST_AS[display]
+    if display:
+        return re.sub(r"^The\s+", "the ", display)
+    if is_magisterium:
+        return f"the {stem} categories"
+    return f"the narrower concepts of {stem}"
+
+
+def is_triad(stem, kids):
+    """True if the concept's name is just its narrower concepts, joined by hyphens."""
+    return len(kids) > 1 and sorted(stem.lower().split("-")) == sorted(k.lower() for k in kids)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Write the Anki import file for the Badinagean Nomenclature.")
     parser.add_argument("--out", help="output file (default: anki_file in config.toml)")
+    parser.add_argument("--limit", type=int, default=0, metavar="N",
+                        help="shorten definitions to about N characters (default: in full)")
     args = parser.parse_args()
 
     out = Path(args.out) if args.out else anki_file()
@@ -112,24 +182,31 @@ def main():
     display_of = {key: display for key, display in suspensions}
     tag_display = {tag_for(d): d for _, d in suspensions}
     tag_display["badinage::overview"] = DECK
-    rows, no_definition = [], []
+    magisteria = {c.stem for key, d in suspensions if d == MAGISTERIA and key in by_key
+                  for c in children(by_key[key])}
+    explicate, lists, rows, no_definition = 0, 0, [], []
     for note in order:
         kids = children(note)
-        label = display_of.get(note.key, note.stem)
+        display = display_of.get(note.key)
         tag_str = " ".join(tags[note.stem])
         where = ", ".join(tag_display.get(t, t.split("::")[1]) for t in tags[note.stem])
+        small = f"<br><small>{field(where)}</small>"
         link = f'<br><br><a href="{DOMAIN}/latest/{note.key}/">graszp.info</a>'
 
-        definition = plain_text(parse_sections(note.text).get("Definition"))
+        definition = definition_text(parse_sections(note.text).get("Definition"), args.limit)
         if definition:
-            front = f"{field(note.stem)}<br><small>{field(where)}</small>"
-            rows.append((note.key, front, field(definition) + link, tag_str))
+            label = explicate_label(note.stem, display, definition)
+            back = "<br><br>".join(field(p) for p in definition.split("\n") if p.strip())
+            rows.append((note.key, f"Explicate {field(label)}{small}", back + link, tag_str))
+            explicate += 1
         else:
             no_definition.append(note.stem)
 
-        if kids:
+        if kids and not is_triad(note.stem, [c.stem for c in kids]):
+            label = list_label(note.stem, display, note.key == ROOT_CONCEPT_KEY, note.stem in magisteria)
             back = ", ".join(field(c.stem) for c in kids)
-            rows.append((f"{note.key}-explicate", f"Explicate {field(label)}", back + link, tag_str))
+            rows.append((f"{note.key}-list", f"List {field(label)}{small}", back + link, tag_str))
+            lists += 1
 
     header = [
         "#separator:tab",
@@ -143,16 +220,15 @@ def main():
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(header) + "\n")
         for r in rows:
-            f.write("\t".join(r) + "\n")
+            f.write("\t".join(quoted(x) for x in r) + "\n")
 
-    n_explicate = sum(1 for r in rows if r[0].endswith("-explicate"))
-    print(f"✅ {len(rows)} cards ({len(rows) - n_explicate} concept, {n_explicate} explicate) -> {out}")
+    print(f"✅ {len(rows)} cards ({explicate} explicate, {lists} list) -> {out}")
     print(f"   {len(suspensions)} suspensions from templates/index.html")
     if unfiled:
         print(f"ℹ️ {len(unfiled)} concepts under no suspension (tag badinage::unfiled): "
               + ", ".join(n.stem for n in unfiled[:10]) + (" …" if len(unfiled) > 10 else ""))
     if no_definition:
-        print(f"ℹ️ {len(no_definition)} concepts have no # Definition, so no concept card: "
+        print(f"ℹ️ {len(no_definition)} concepts have no # Definition, so no explicate card: "
               + ", ".join(no_definition[:10]) + (" …" if len(no_definition) > 10 else ""))
 
 
