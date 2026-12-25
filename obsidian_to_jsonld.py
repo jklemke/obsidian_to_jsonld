@@ -426,7 +426,8 @@ def render_section_to_html(lines):
     
 # Sections shown in <main>, in this order; every other section goes to <aside>.
 # Alternative Label moved from <aside> to <main> on 2026-12-18 to balance the page layout.
-MAIN_KEYS = ["Definition", "Broader", "Narrower", "Related", "Alternative Label"]
+# Example moved from <aside> to <main>, right after Definition, on 2026-12-24 (95.01.01 S-008).
+MAIN_KEYS = ["Definition", "Example", "Broader", "Narrower", "Related", "Alternative Label"]
 
 def render_html_main(sections):
     html_parts = []
