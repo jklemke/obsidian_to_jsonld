@@ -246,7 +246,7 @@ def main():
     section(out, "External: every URL, with the number of pages that link to it",
             [f"{url}  ({len(p)})" for url, p in sorted(external.items())])
 
-    REPORT.write_text("\n".join(out) + "\n", encoding="utf-8")
+    REPORT.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
     print(f"✅ {n_pages} pages checked -> {REPORT.name}")
     print(f"   vault: {len(unresolved)} unresolved [[links]] to {len(targets)} targets, {len(heading_links)} heading links, "
           f"{len(pronouns)} pronoun openings")

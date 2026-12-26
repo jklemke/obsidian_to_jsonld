@@ -528,7 +528,7 @@ def generate_concept_scheme(all_concepts, output_dir, version=VERSION):
         
         output_file = scheme_dir / "index.html"
         
-        with open(output_file, "w", encoding="utf-8") as f:
+        with open(output_file, "w", encoding="utf-8", newline="\n") as f:
             f.write(output_html)
             
         print(f"✅ Generated ConceptScheme at {output_file} with {len(jsonld_links)} top concepts.")
@@ -619,7 +619,7 @@ def pass_two_build_site_and_collect():
             concept_dir.mkdir(parents=True, exist_ok=True)
             target_file = concept_dir / "index.html"
             
-            with open(target_file, "w", encoding="utf-8") as f:
+            with open(target_file, "w", encoding="utf-8", newline="\n") as f:
                 f.write(final_html)
             pages_written += 1
 

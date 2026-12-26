@@ -326,7 +326,7 @@ def _write_generated(path, force, html):
         print(f"   ⚠️ {path} was not generated; NOT replaced (use --force).")
         return False
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(html, encoding="utf-8")
+    path.write_text(html, encoding="utf-8", newline="\n")
     return True
 
 
@@ -389,7 +389,7 @@ def main():
         json_ld=json.dumps(json_ld, indent=2, ensure_ascii=False),
     )
     out_file = OUTPUT_DIR / "index.html"
-    out_file.write_text(html, encoding="utf-8")
+    out_file.write_text(html, encoding="utf-8", newline="\n")
     print(f"✅ Index for {VERSION}: {len(json_ld['@graph'])} sections -> {out_file}")
 
     if not args.no_root:
