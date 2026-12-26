@@ -1,0 +1,3 @@
+# Store and check out text files with LF line endings on every platform; binary files are detected automatically.
+# Added 2026-12-25 (95.01.01 S-008).
+* text=auto eol=lf
